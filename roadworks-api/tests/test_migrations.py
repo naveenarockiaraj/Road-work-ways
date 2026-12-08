@@ -14,6 +14,7 @@ from tests.schema_inventory import capture_catalog, catalog_diff, load_reference
 pytestmark = pytest.mark.disposable_db
 
 BASELINE_REVISION = "d2fa37494fac"
+HEAD_REVISION = "a7c4e91b3d52"
 APPLICATION_TABLES = {
     "attendance",
     "employee_logs",
@@ -26,6 +27,7 @@ APPLICATION_TABLES = {
     "users",
     "vendors",
 }
+AI_TABLES = {"project_members", "ai_documents", "ai_document_chunks"}
 ENUM_TYPES = {
     "attendance_status_enum",
     "employee_status_enum",
@@ -35,6 +37,7 @@ ENUM_TYPES = {
     "transaction_type_enum",
     "user_role_enum",
 }
+AI_ENUM_TYPES = {"project_access_level_enum", "document_status_enum"}
 
 
 def _scalar_set(url: str, sql: str) -> set:
@@ -60,6 +63,15 @@ def _public_enums(url: str) -> set:
 
 def _public_sequences(url: str) -> set:
     return _scalar_set(url, "SELECT sequencename FROM pg_sequences WHERE schemaname = 'public'")
+
+
+def _drop_extension(url: str, name: str) -> None:
+    engine = create_engine(url, poolclass=NullPool, isolation_level="AUTOCOMMIT")
+    try:
+        with engine.connect() as connection:
+            connection.execute(text(f'DROP EXTENSION IF EXISTS "{name}"'))
+    finally:
+        engine.dispose()
 
 
 def _alembic_ok(url: str, *args: str) -> str:
@@ -92,13 +104,34 @@ def test_reference_catalog_fixture_is_complete():
 def test_upgrade_creates_reference_schema_on_empty_database(empty_db):
     assert _public_tables(empty_db) == set()
 
-    _alembic_ok(empty_db, "upgrade", "head")
+    _alembic_ok(empty_db, "upgrade", BASELINE_REVISION)
 
     assert _public_tables(empty_db) == APPLICATION_TABLES | {"alembic_version"}
     assert _public_enums(empty_db) == ENUM_TYPES
     assert len(_public_sequences(empty_db)) == 10
     assert BASELINE_REVISION in _alembic_ok(empty_db, "current")
     _assert_matches_reference(empty_db)
+
+
+def test_upgrade_to_head_adds_ai_schema_and_keeps_existing_tables(empty_db):
+    _alembic_ok(empty_db, "upgrade", BASELINE_REVISION)
+    _alembic_ok(empty_db, "upgrade", "head")
+
+    assert _public_tables(empty_db) == APPLICATION_TABLES | AI_TABLES | {"alembic_version"}
+    assert _public_enums(empty_db) == ENUM_TYPES | AI_ENUM_TYPES
+    assert "vector" in _scalar_set(empty_db, "SELECT extname FROM pg_extension")
+    assert HEAD_REVISION in _alembic_ok(empty_db, "current")
+
+
+def test_downgrade_to_baseline_restores_reference_schema(migrated_db):
+    _alembic_ok(migrated_db, "downgrade", BASELINE_REVISION)
+
+    assert _public_tables(migrated_db) == APPLICATION_TABLES | {"alembic_version"}
+    assert _public_enums(migrated_db) == ENUM_TYPES
+    # The downgrade deliberately leaves the pgvector extension installed.
+    assert "vector" in _scalar_set(migrated_db, "SELECT extname FROM pg_extension")
+    _drop_extension(migrated_db, "vector")
+    _assert_matches_reference(migrated_db)
 
 
 def test_alembic_check_reports_no_pending_changes(migrated_db):
@@ -109,7 +142,7 @@ def test_alembic_check_reports_no_pending_changes(migrated_db):
 def test_repeated_upgrade_is_a_noop(migrated_db):
     output = _alembic_ok(migrated_db, "upgrade", "head")
     assert "Running upgrade" not in output
-    _assert_matches_reference(migrated_db)
+    assert _public_tables(migrated_db) == APPLICATION_TABLES | AI_TABLES | {"alembic_version"}
 
 
 def test_downgrade_removes_all_application_objects(migrated_db):
@@ -125,9 +158,11 @@ def test_downgrade_removes_all_application_objects(migrated_db):
 
 def test_upgrade_after_downgrade_recreates_reference_schema(migrated_db):
     _alembic_ok(migrated_db, "downgrade", "base")
-    _alembic_ok(migrated_db, "upgrade", "head")
-
+    _alembic_ok(migrated_db, "upgrade", BASELINE_REVISION)
+    _drop_extension(migrated_db, "vector")
     _assert_matches_reference(migrated_db)
+
+    _alembic_ok(migrated_db, "upgrade", "head")
     assert "No new upgrade operations detected" in _alembic_ok(migrated_db, "check")
 
 

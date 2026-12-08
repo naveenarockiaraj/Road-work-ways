@@ -65,16 +65,16 @@ SECRET_KEY=your-random-32-char-secret-key-here
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=480
 BACKEND_CORS_ORIGINS=["http://localhost:5173"]
-FIRST_SUPERUSER_USERNAME=admin
-FIRST_SUPERUSER_PASSWORD=Admin@123
-FIRST_SUPERUSER_EMAIL=admin@roadworkways.com
 ```
 
 ```bash
-# Run migrations (creates all tables + default admin user)
+# Run migrations (creates all tables; never creates users)
 alembic upgrade head
 
-# Optional: load demo data
+# Create the first administrator explicitly (prompts for the password)
+python -m app.cli.create_admin
+
+# Optional, development only: load demo data AFTER migrations
 psql -U postgres -d roadworks_db -f ../roadworks-db/seed.sql
 
 # Start API
@@ -103,7 +103,7 @@ npm run dev
 
 App: http://localhost:5173
 
-**Default login:** `admin` / `Admin@123`
+**Login:** use the administrator created with `python -m app.cli.create_admin`. There is no default password.
 
 ---
 
@@ -112,20 +112,22 @@ App: http://localhost:5173
 ```bash
 cd deployment
 
-# Build & start all services (postgres + api + web)
+# Build images, then start only the database
+docker compose build
+docker compose up -d db
+
+# Migrations are an explicit step (the API never migrates on startup):
+docker compose run --rm api alembic upgrade head
+
+# Create the first administrator (prompts for the password):
+docker compose run --rm api python -m app.cli.create_admin
+
+# Start everything
 docker compose up --build
-
-# First run only — run migrations inside the api container:
-docker compose exec api alembic upgrade head
-
-# Load seed data
-docker compose exec api python -c "
-from app.db.session import SessionLocal
-from app.db.init_db import init_db
-db = SessionLocal()
-init_db(db)
-"
 ```
+
+See [DATABASE_OPERATIONS.md](DATABASE_OPERATIONS.md) for deployment order, backups,
+adopting an existing database, and recovery.
 
 | Service  | URL                        |
 | -------- | -------------------------- |
@@ -137,12 +139,14 @@ init_db(db)
 
 ## 6. Creating a new migration
 
-After editing any SQLAlchemy model:
+After editing any SQLAlchemy model, generate the revision against a **disposable**
+database that is at head (never the live database), then review it by hand:
 
 ```bash
 cd roadworks-api
 alembic revision --autogenerate -m "describe your change"
 alembic upgrade head
+alembic check
 ```
 
 ---
