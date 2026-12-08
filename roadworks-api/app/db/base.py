@@ -12,3 +12,5 @@ from app.models.material_stock import MaterialStock  # noqa
 from app.models.material_transaction import MaterialTransaction  # noqa
 from app.models.vendor import Vendor  # noqa
 from app.models.expense import Expense  # noqa
+from app.models.project_member import ProjectMember  # noqa
+from app.models.ai_document import AIDocument, AIDocumentChunk  # noqa
