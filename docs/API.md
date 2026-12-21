@@ -93,6 +93,78 @@ Returns the current authenticated user.
 
 ---
 
+## Project members
+
+Project-level access control for project documents (and, later, the AI assistant). Management is
+restricted to the `SUPER_ADMIN` and `CONTRACTOR` roles.
+
+| Method | Path                                | Description                                  |
+| ------ | ----------------------------------- | -------------------------------------------- |
+| GET    | `/projects/{id}/members`            | List members (`?page=&size=`)                |
+| POST   | `/projects/{id}/members`            | Add a member `{ "user_id": 5, "access_level": "VIEWER" }` |
+| PUT    | `/projects/{id}/members/{user_id}`  | Change access level `{ "access_level": "EDITOR" }` |
+| DELETE | `/projects/{id}/members/{user_id}`  | Remove a member (204)                        |
+
+**Access levels:** `VIEWER` (read documents) and `EDITOR` (read, upload). Adding an existing member
+returns `409`; an unknown project, user or membership returns `404`; an invalid level returns `422`.
+Member responses contain only `id`, `project_id`, `user_id`, `username`, `full_name`,
+`access_level` and `created_at`.
+
+## Project documents
+
+| Method | Path                                          | Description                           |
+| ------ | --------------------------------------------- | ------------------------------------- |
+| POST   | `/projects/{id}/documents`                    | Upload (`multipart/form-data`, field `file`) → 201 |
+| GET    | `/projects/{id}/documents`                    | List (`?page=&size=`), newest first   |
+| GET    | `/projects/{id}/documents/{doc_id}`           | Metadata                              |
+| GET    | `/projects/{id}/documents/{doc_id}/status`    | Processing status                     |
+| GET    | `/projects/{id}/documents/{doc_id}/download`  | Download the original file            |
+
+```bash
+# Upload (editor, contractor or super admin)
+curl -X POST "$API/projects/1/documents" \
+  -H "Authorization: Bearer $TOKEN" -F "file=@site-report.pdf"
+
+# Download
+curl -OJ "$API/projects/1/documents/7/download" -H "Authorization: Bearer $TOKEN"
+```
+
+A new document has status `PENDING` (`PENDING`, `PROCESSING`, `READY`, `FAILED`). Text extraction and
+embedding are not performed yet, so documents stay `PENDING` for now.
+
+**Supported formats:** PDF (`.pdf`) and Word (`.docx`). The extension must match the file content;
+the client's MIME type is ignored. Password-protected PDFs, macro-enabled and legacy `.doc` files are rejected.
+
+**Size limit:** `DOCUMENT_MAX_SIZE_MB` (default 20, allowed 1–100). Identical content cannot be uploaded twice
+to the same project (`409`).
+
+| Code | Cause                                                              |
+| ---- | ------------------------------------------------------------------ |
+| 400  | Empty, corrupted, encrypted or mismatching file content           |
+| 403  | No access to the project, or `VIEWER` trying to upload            |
+| 404  | Unknown project/document, document of another project, or stored file missing (`DOCUMENT_FILE_MISSING`) |
+| 409  | Duplicate document in the project                                 |
+| 413  | File larger than `DOCUMENT_MAX_SIZE_MB`                           |
+| 415  | Extension not in the allowlist                                    |
+
+Downloads use `Content-Disposition: attachment`, `Cache-Control: private, no-store` and
+`X-Content-Type-Options: nosniff`. Responses never include storage paths or stored filenames.
+
+### Authorization matrix
+
+| Caller                                    | List / metadata / status / download | Upload | Manage members |
+| ----------------------------------------- | ----------------------------------- | ------ | -------------- |
+| `SUPER_ADMIN`, `CONTRACTOR`               | all projects                        | all projects | yes      |
+| Other role, `EDITOR` member of the project | yes                                | yes    | no             |
+| Other role, `VIEWER` member               | yes                                 | no     | no             |
+| Other role, not a member                  | no (403)                            | no     | no             |
+| Unauthenticated                           | 403 / 401 (invalid token)           | same   | same           |
+
+Authorization is checked before any document lookup or file access, and a document is only
+resolved through its own project: requesting a document ID through a different project returns `404`.
+
+---
+
 ## Attendance
 
 | Method | Path               | Description                                      |
@@ -223,5 +295,7 @@ Response envelope:
 | 403  | Insufficient permissions |
 | 404  | Resource not found       |
 | 409  | Conflict (duplicate)     |
+| 413  | Upload too large         |
+| 415  | Unsupported file type    |
 | 422  | Unprocessable entity     |
 | 500  | Internal server error    |

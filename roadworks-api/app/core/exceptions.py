@@ -56,6 +56,24 @@ class BadRequestException(AppException):
         )
 
 
+class PayloadTooLargeException(AppException):
+    def __init__(self, detail: str = "Request payload is too large"):
+        super().__init__(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=detail,
+            error_code="PAYLOAD_TOO_LARGE",
+        )
+
+
+class UnsupportedMediaTypeException(AppException):
+    def __init__(self, detail: str = "Unsupported file type"):
+        super().__init__(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail=detail,
+            error_code="UNSUPPORTED_MEDIA_TYPE",
+        )
+
+
 def setup_exception_handlers(app: FastAPI):
     @app.exception_handler(AppException)
     async def app_exception_handler(request: Request, exc: AppException):

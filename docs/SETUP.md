@@ -65,7 +65,15 @@ SECRET_KEY=your-random-32-char-secret-key-here
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=480
 BACKEND_CORS_ORIGINS=["http://localhost:5173"]
+
+# Optional: project document uploads (defaults shown)
+DOCUMENT_STORAGE_DIR=./storage/documents
+DOCUMENT_MAX_SIZE_MB=20
 ```
+
+> `alembic upgrade head` now requires a PostgreSQL server that ships **pgvector** (revision `a7c4e91b3d52`
+> runs `CREATE EXTENSION IF NOT EXISTS vector`), e.g. the `pgvector/pgvector:pg15` image. Document uploads
+> need no AI credentials; the Azure OpenAI settings are only used by later phases.
 
 ```bash
 # Run migrations (creates all tables; never creates users)

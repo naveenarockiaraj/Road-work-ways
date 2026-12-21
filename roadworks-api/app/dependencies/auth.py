@@ -57,3 +57,8 @@ def admin_only(current_user: User = Depends(get_current_user)) -> User:
 
 def manager_and_above(current_user: User = Depends(get_current_user)) -> User:
     return require_roles([Role.SUPER_ADMIN, Role.CONTRACTOR, Role.PROJECT_MANAGER])(current_user)
+
+
+def project_access_manager(current_user: User = Depends(get_current_user)) -> User:
+    """Only these roles may grant, change or revoke project membership."""
+    return require_roles([Role.SUPER_ADMIN, Role.CONTRACTOR])(current_user)
