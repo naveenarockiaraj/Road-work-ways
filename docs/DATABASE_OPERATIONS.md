@@ -198,12 +198,15 @@ the commit leaves **no** partial state. To recover:
 Never use the `roadworks_postgres_data` volume, the `roadworks-postgres` container, or port 5432 for tests.
 
 ```powershell
-# PostgreSQL 15 (same major version as production), tmpfs storage, loopback-only port 55432.
-docker run -d --name rww-test-db --tmpfs /var/lib/postgresql/data `
+# PostgreSQL 15 with pgvector (required by revision a7c4e91b3d52), tmpfs storage, loopback-only port 55432.
+# --locale=C --encoding=UTF8 is required: the schema-reference tests compare constraint ordering,
+# which depends on the collation, and init.sql contains non-ASCII characters.
+docker run -d --name rww-test-pgvector --tmpfs /var/lib/postgresql/data `
   -e POSTGRES_USER=rww_test -e POSTGRES_PASSWORD=<random> -e POSTGRES_DB=roadworks_db `
+  -e POSTGRES_INITDB_ARGS="--locale=C --encoding=UTF8" `
   -p 127.0.0.1:55432:5432 `
   -v "${PWD}\roadworks-db\init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro" `
-  postgres:15-alpine
+  pgvector/pgvector:pg15
 
 # From roadworks-api/: point Alembic at the disposable DB explicitly. The environment variable
 # overrides roadworks-api/.env, which may point at a real database.
@@ -212,15 +215,15 @@ alembic upgrade head
 alembic check            # expect "No new upgrade operations detected."
 
 # Clean up afterwards: tmpfs storage disappears with the container.
-docker rm -f rww-test-db
+docker rm -f rww-test-pgvector
 ```
 
 ### Downgrading (disposable databases only)
 
-`alembic downgrade base` drops all ten application tables, their sequences, and the seven
-enum types. **It destroys all data.** Only run it against a disposable database. Never run it
+`alembic downgrade base` drops all application tables (including the AI tables), their sequences,
+and the application enum types. **It destroys all data.** Only run it against a disposable database. Never run it
 against the live database or any database with data you need. The `alembic_version` table and the
-`init.sql` extensions are left in place.
+extensions (`uuid-ossp`, `pg_trgm`, and `vector` once installed) are left in place.
 
 ## 10. Running the backend tests
 
@@ -246,6 +249,7 @@ Safeguards:
   `DATABASE_URL` or `.env`.
 - Every test database is created with a `rww_test_` prefix and dropped afterwards. Each one is built only
   by `init.sql` plus Alembic; `create_all()` is never used.
+- Document upload tests write only to pytest temporary directories, never to `DOCUMENT_STORAGE_DIR`.
 
 ## 11. Alembic import shadowing (resolved)
 

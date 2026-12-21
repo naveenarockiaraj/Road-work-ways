@@ -57,7 +57,14 @@ ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=480
 PROJECT_NAME=Road Work Ways
 BACKEND_CORS_ORIGINS=["http://localhost:5173","http://localhost:3000"]
+
+# Project documents (optional; defaults shown). Keep the directory outside any web-served path.
+DOCUMENT_STORAGE_DIR=./storage/documents
+DOCUMENT_MAX_SIZE_MB=20
 ```
+
+Uploaded documents are stored under `DOCUMENT_STORAGE_DIR` (git-ignored by default) with random
+server-generated filenames, and are only reachable through the authenticated download endpoint.
 
 ---
 
@@ -132,6 +139,8 @@ FastAPI auto-generates interactive API docs. Open in your browser:
 | Users      | `/api/v1/users/`      |
 | Employees  | `/api/v1/employees/`  |
 | Projects   | `/api/v1/projects/`   |
+| Project members   | `/api/v1/projects/{id}/members`   |
+| Project documents | `/api/v1/projects/{id}/documents` |
 | Attendance | `/api/v1/attendance/` |
 | Materials  | `/api/v1/materials/`  |
 | Stock      | `/api/v1/stock/`      |

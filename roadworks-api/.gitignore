@@ -60,3 +60,6 @@ Thumbs.db
 # Distribution / packaging
 *.manifest
 *.spec
+
+# Uploaded project documents (default DOCUMENT_STORAGE_DIR) - never commit
+storage/

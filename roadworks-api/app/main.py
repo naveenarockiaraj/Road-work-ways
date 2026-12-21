@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 
 from app.core.config import settings
 from app.core.exceptions import setup_exception_handlers
+from app.core.upload_limit import UploadSizeLimitMiddleware
 from app.api.router import api_router
 from app.db import base as _model_registry  # noqa: F401 - registers every model so string-based relationships resolve
 
@@ -24,6 +25,9 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )
+
+# Added before CORS so CORS stays the outermost layer and error responses keep their headers.
+app.add_middleware(UploadSizeLimitMiddleware)
 
 # CORS
 app.add_middleware(
